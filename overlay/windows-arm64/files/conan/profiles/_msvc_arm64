@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: © 2026 Alexandros Theodotou <alex@zrythm.org>
+# SPDX-License-Identifier: CC0-1.0
+#
+# Shared settings for NATIVE Windows on ARM (AArch64/ARM64) host profiles.
+#
+# Unlike msvc_arm64ec_*, the whole dependency graph is compiled to native
+# ARM64 machine code (PE machine 0xAA64). No x64 emulation and no ARM64EC
+# mixed-mode ABI is involved anywhere, so:
+#   * x86 SIMD intrinsics are NOT available (no <emmintrin.h> translation
+#     layer), every SIMD path must use ARM NEON or a scalar fallback. MSVC
+#     also defines neither __aarch64__ nor __ARM_NEON here -- only _M_ARM64 --
+#     so code that probes for NEON has to test _M_ARM64 as well;
+#   * /arch:AVX* does not exist for this backend. /arch:armv8.x selects the
+#     ISA baseline instead (see the host profiles); NEON needs no flag because
+#     it is part of Armv8-A itself;
+#   * third-party plugin binaries of other architectures cannot be loaded
+#     in-process (x64/VST2 plugins need out-of-process bridging).
+include(_msvc)
+include(_qt_windows)
+
+[settings]
+arch=armv8
+os=Windows

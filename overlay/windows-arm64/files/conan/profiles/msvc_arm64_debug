@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: © 2026 Alexandros Theodotou <alex@zrythm.org>
+# SPDX-License-Identifier: CC0-1.0
+#
+# Native Windows on ARM (ARM64), Debug build.
+#
+# No whole-program optimization here: /GL is incompatible with incremental
+# linking and /Ob3 would make debuggable code unrecognizable. Kept as a
+# parity profile for the official msvc_debug job.
+include(_msvc_arm64)
+
+[settings]
+arch=armv8
+build_type=Debug
+compiler.runtime_type=Debug
+compiler.march=NEON

@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: © 2026 Alexandros Theodotou <alex@zrythm.org>
+# SPDX-License-Identifier: CC0-1.0
+#
+# Native Windows on ARM (ARM64), Release build, ISA baseline raised to what THIS
+# machine provably supports.
+#
+# The level is chosen from runtime measurement, not from the product name.
+# IsProcessorFeaturePresent on this Snapdragon X2 Elite Extreme (X2E94100,
+# Qualcomm Oryon, 18 cores) returns 1 for:
+#
+#   PF_ARM_V81_ATOMIC      (FEAT_LSE     -> inline LSE atomics)
+#   PF_ARM_V82_DP          (FEAT_DotProd)
+#   PF_ARM_V82_FP16        (FEAT_FP16)
+#   PF_ARM_V82_I8MM        (FEAT_I8MM)
+#   PF_ARM_V83_JSCVT       (FEAT_JSCVT)
+#   PF_ARM_V83_LRCPC       (FEAT_LRCPC / RCPC)
+#   PF_ARM_LSE2            (FEAT_LSE2    -> the armv8.4 marker)
+#   PF_ARM_V86_BF16        (FEAT_BF16    -> the armv8.6 marker)
+#   PF_ARM_SHA3 / SHA512 / CRYPTO / CRC32 / NEON
+#   PF_ARM_SVE, PF_ARM_SVE2, PF_ARM_SVE_AES, PF_ARM_SVE_BF16, PF_ARM_SVE_I8MM
+#   PF_ARM_SME   (but see below)
+#
+# and 0 for PF_ARM_SVE2_1, PF_ARM_SVE_PMULL128, PF_ARM_SVE_BITPERM,
+# PF_ARM_SVE_EBF16, PF_ARM_SVE_B16B16, PF_ARM_SVE_F32MM, PF_ARM_SVE_F64MM,
+# PF_ARM_V86_EBF16, PF_RDPID and every PF_ARM_SME2_* including
+# PF_ARM_SME_F16F16 / F64F64 / I16I64, which FEAT_SME mandates.
+#
+# armv8.6 is therefore the highest baseline with complete positive evidence, and
+# MSVC accepts it (/arch:armv8.[0-9][+feature], 8.8 excluded).
+#
+# Deliberately NOT armv9.x, despite SVE/SVE2 being reported:
+#   * The SVE implementation is partial (F32MM/F64MM/PMULL128/BITPERM all absent),
+#     so the image would claim an armv9 baseline the core does not fully meet.
+#   * The MSVC ARM64 backend does not auto-vectorise to SVE; without hand-written
+#     SVE intrinsics in this tree there is no gain to collect, only risk.
+#   * SME reporting is wrong on exactly this part: PF_ARM_SME says 1 while all
+#     FEAT_SME-mandated sub-features say 0 and every PF_ARM_SME2_* says 0.
+#     llama.cpp #22182 reproduces the consequence on the identical CPU
+#     (X2E94100): SME paths die with STATUS_ILLEGAL_INSTRUCTION, and setting
+#     GGML_KLEIDIAI_SME=0 - i.e. not using SME - makes the same command succeed.
+#   * RCPC2 has no IsProcessorFeaturePresent constant at all, and FEAT_LRCPC2
+#     cannot be confirmed independently from user mode.
+#
+# Dependencies are not rebuilt by this profile: /arch only changes code generated
+# here, and Conan package IDs do not encode it, so the existing armv8.0+lse
+# packages are reused. That is intentional - Qt and the codecs already carry the
+# LSE improvement, the only part of the baseline that matters for them.
+#
+# This profile produces a binary for THIS MACHINE (and other X2 parts). The
+# portable build is msvc_arm64_release (armv8.0+lse), which is what the installer
+# ships.
+include(_msvc_arm64)
+
+[settings]
+arch=armv8
+build_type=Release
+compiler.runtime_type=Release
+compiler.march=NEON
+
+[conf]
+tools.build:cflags+=["/O2","/GL","/arch:armv8.6"]
+tools.build:cxxflags+=["/O2","/GL","/arch:armv8.6"]
+tools.build:sharedlinkflags+=["/LTCG","/OPT:REF","/OPT:ICF"]
+tools.build:exelinkflags+=["/LTCG","/OPT:REF","/OPT:ICF"]
+
+qt/*:tools.build:cflags=["/O2","/arch:armv8.6"]
+qt/*:tools.build:cxxflags=["/O2","/arch:armv8.6"]
+qt/*:tools.build:sharedlinkflags=["/OPT:REF","/OPT:ICF"]
+qt/*:tools.build:exelinkflags=["/OPT:REF","/OPT:ICF"]

@@ -1,0 +1,24 @@
+# Normalise line endings in the repository, and keep binary payloads out of the
+# text filters so a checkout cannot corrupt them.
+* text=auto
+
+*.md      text eol=lf
+*.py      text eol=lf
+*.ps1     text eol=lf
+*.json    text eol=lf
+*.c       text eol=lf
+*.cpp     text eol=lf
+*.h       text eol=lf
+*.hpp     text eol=lf
+*.txt     text eol=lf
+*.yml     text eol=lf
+*.patch   text eol=lf -diff
+overlay/windows-arm64/source.patch text eol=lf -diff
+
+*.exe     binary
+*.dll     binary
+*.zip     binary
+*.png     binary
+*.jpg     binary
+*.ico     binary
+*.qm      binary

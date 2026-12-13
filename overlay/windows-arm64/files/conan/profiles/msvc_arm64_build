@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: © 2026 Alexandros Theodotou <alex@zrythm.org>
+# SPDX-License-Identifier: CC0-1.0
+#
+# Build profile for the native Windows on ARM (ARM64) jobs.
+#
+# The build machine is the same ARM64 architecture as the host, so the
+# build-context tools (cmake, ninja, meson, pkgconf, the host-context Qt
+# tools) are native ARM64 too. Deliberately WITHOUT the whole-program
+# optimization flags of msvc_arm64_release: build tools are throwaway
+# artifacts and /GL + /LTCG would only add hours to the dependency build.
+include(_msvc)
+include(_qt_windows)
+
+[settings]
+arch=armv8
+build_type=Release
+compiler.runtime_type=Release

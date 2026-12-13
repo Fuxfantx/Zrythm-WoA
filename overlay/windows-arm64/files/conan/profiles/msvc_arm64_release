@@ -1,0 +1,93 @@
+# SPDX-FileCopyrightText: © 2026 Alexandros Theodotou <alex@zrythm.org>
+# SPDX-License-Identifier: CC0-1.0
+#
+# Native Windows on ARM (ARM64), Release build.
+#
+# Every dependency AND Zrythm itself are compiled to native ARM64 machine
+# code (PE machine 0xAA64), so the installer runs without x64 emulation and
+# without the ARM64EC mixed-mode ABI. Mirrors msvc_release (x64) with these
+# substitutions:
+#
+#   x64                        ARM64
+#   -------------------------  ------------------------------------------------
+#   arch=x86_64                arch=armv8
+#   compiler.march=AVX         compiler.march=NEON
+#   /arch:AVX                  /arch:armv8.0+lse
+#
+# Why /arch:armv8.0+lse and not /arch:AVX's analogue
+# ---------------------------------------------------
+# NEON (Advanced SIMD) is part of the Armv8 baseline, so it needs no flag; it
+# is simply always there, and zrythm's SIMD layer keys off _M_ARM64 instead of
+# an /arch value. The one optional feature worth turning on is FEAT_LSE
+# (large-system atomics): without it MSVC lowers every std::atomic RMW to a
+# call into the CRT helper (_InterlockedExchangeAdd becomes a `b`), with it the
+# compiler emits inline ldadd/cas. Windows 11 on ARM requires LSE on every
+# supported CPU, and the flag keeps the rest of the ISA at the armv8.0
+# baseline, so nothing beyond atomics becomes unavailable on older parts.
+#
+# Optimization level
+# ------------------
+# MSVC has no -O3. /O2 is its maximum-speed level (/Ot /Oi /Ob2 /Og /GF /Gy),
+# which is the closest available equivalent of building the tree at -O3 with the
+# compiler's own inlining heuristics. /GL enables whole-program optimization,
+# i.e. Full LTO: thin LTO does not exist for COFF, and the final link of each
+# binary passes /LTCG (non-incremental) so the optimizer sees the complete
+# program. CMake adds the same /GL + /LTCG to the Zrythm targets through
+# CMAKE_INTERPROCEDURAL_OPTIMIZATION (CMakeLists.txt), and because /GL is set
+# here too, the objects of the statically linked dependencies take part in that
+# whole-program optimization as well.
+#
+# /Ob3 (inline every function regardless of heuristics) was tried here and
+# removed: with /GL it makes MSVC's ARM64 back end abort with an internal
+# compiler error (C1001, p2/main.cpp:262) while generating JUCE's Path template
+# instantiations inside the release unity translation units. Cross-module
+# inlining, which is what /Ob3 buys at single-file level, is already covered by
+# /GL + /LTCG.
+#
+# The flags are deliberately NOT restricted to a `zrythm/*` pattern (as the
+# ARM64EC profiles do): a mixed-ABI graph is impossible here, since an ARM64
+# executable cannot link x64 objects or import libraries at all.
+#
+# Qt is the single exclusion, and it is exclusion from /GL only -- it keeps
+# /O2 /Ob3 and /arch. Two independent reasons:
+#
+#   1. Qt libraries are DLLs, so they are a link boundary: Zrythm links their
+#      import libraries and no cross-module optimization is possible. The only
+#      gain would be intra-DLL, for a build of ~5k translation units.
+#   2. With /GL the Qt 6.12 build actually breaks. QT_DECLARE_QESDP_
+#      SPECIALIZATION_DTOR(QFontVariableAxisPrivate) (qtbase/src/gui/text/
+#      qfontvariableaxis.h) declares the out-of-line destructor of that
+#      QExplicitlySharedDataPointer specialization, and whole-program
+#      compilation drops it from Qt6Gui's export table; Qt6Quick's link then
+#      fails with LNK2001/LNK1120 on
+#      ??1?$QExplicitlySharedDataPointer@VQFontVariableAxisPrivate@@@@QEAA@XZ.
+#      Same family of MSVC LTCG defect that already makes CMakeLists.txt skip
+#      IPO for ARM64EC builds.
+#
+# Usage (from the repo root, inside a native ARM64 VS developer prompt):
+#   conan install . -pr:h msvc_arm64_release -pr:b msvc_arm64_build \
+#       --build=missing --lockfile=conan.lock
+#   cmake --preset default -DZRYTHM_WITH_ASIO=ON
+#   cmake --build conanbuild/Release --config Release --parallel
+include(_msvc_arm64)
+
+[settings]
+arch=armv8
+build_type=Release
+compiler.runtime_type=Release
+compiler.march=NEON
+
+[conf]
+tools.build:cflags+=["/O2","/GL","/arch:armv8.0+lse"]
+tools.build:cxxflags+=["/O2","/GL","/arch:armv8.0+lse"]
+tools.build:sharedlinkflags+=["/LTCG","/OPT:REF","/OPT:ICF"]
+tools.build:exelinkflags+=["/LTCG","/OPT:REF","/OPT:ICF"]
+
+# Pattern-scoped entries replace the ones above for the matching packages
+# (verified against conan 2.34). Qt is built without whole-program compilation
+# (see reason 2 above) but keeps the same optimisation level and the LSE
+# feature.
+qt/*:tools.build:cflags=["/O2","/arch:armv8.0+lse"]
+qt/*:tools.build:cxxflags=["/O2","/arch:armv8.0+lse"]
+qt/*:tools.build:sharedlinkflags=["/OPT:REF","/OPT:ICF"]
+qt/*:tools.build:exelinkflags=["/OPT:REF","/OPT:ICF"]

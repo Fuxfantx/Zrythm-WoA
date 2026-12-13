@@ -1,0 +1,16 @@
+# Everything a build run creates. The script writes these under .work and copies the
+# installer into dist; neither belongs in the repository, and the installer is far too
+# large for a normal git push in any case.
+.work/
+.cache/
+dist/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local scratch and logs
+*.log
+*.tmp
